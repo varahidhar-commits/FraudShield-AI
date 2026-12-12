@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FraudShield AI | Risk lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#162940;font:15px/1.55 "Segoe UI",sans-serif}header{background:#10253a;color:white}main,header div{max-width:1140px;margin:auto;padding:24px}header div,.line,nav{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}header b{font-size:22px}i{font-style:normal;color:#45e2bc}small,label{font-size:13px;font-weight:600}h1{font-size:clamp(27px,4vw,39px);letter-spacing:-1.4px;margin:8px 0}h2{font-size:19px;margin:0 0 10px}p{color:#52667b;margin:6px 0 16px}nav{justify-content:start;border-bottom:1px solid #ccd7df;margin-bottom:22px}button,select,input{font:inherit;accent-color:#007d70}button,select{cursor:pointer;background:white;border:1px solid #ccd7df;color:#132d47;padding:9px 15px;border-radius:8px}button:hover,button.active{background:#086e65;color:white}nav button{border:0;border-radius:6px 6px 0 0;background:transparent;font-weight:600}.grid,.cards{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin:18px 0}.cards{grid-template-columns:repeat(4,1fr)}article{background:white;border:1px solid #dce4ea;border-radius:14px;padding:20px;min-width:0;overflow:auto}.cards b{display:block;font-size:29px;letter-spacing:-1px}strong{color:#007469}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:10px 6px;border-bottom:1px solid #e6ecef;white-space:nowrap}td:first-child,th:first-child{text-align:left}.note{background:#fff1d9;border-left:4px solid #cf8124;padding:12px;color:#714917;margin-top:16px}input[type=range]{width:100%}svg{width:100%}.bar{height:9px;background:#eef3f5;margin:4px 0 10px;border-radius:6px}.bar div{height:100%;border-radius:6px}a{color:#006c63}textarea{width:100%;min-height:80px}footer{font-size:13px;color:#54687d;padding:20px 0}@media(max-width:800px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}article,main{padding:13px}.cards b{font-size:22px}}
+</style>
+<header><div><b><i>&#9672;</i> FraudShield <i>AI</i></b><small>LOCAL DEMO &nbsp; / &nbsp; XGBOOST &nbsp; / &nbsp; 100 TREES</small></div></header>
+<main><nav><button class="active">Threshold lab</button><button>Transaction inspector</button><button>Batch scoring</button></nav>
+<section><h1>What does each alert cost?</h1><p>Compare review workload and missed fraud on 56,746 test transactions. All amounts use dataset units.</p>
+<article><div class="line"><label for="cut">Review threshold &nbsp; <strong id="value"></strong></label><div><button id="reset">Default 0.50</button> <button id="chosen">Validation pick 0.98</button></div></div><input type="range" id="cut" min="1" max="99" value="98"><div class="line"><small>0.01 &middot; More reviews</small><small>0.99 &middot; Fewer reviews</small></div></article>
+<div id="cards" class="cards"></div>
+<div class="grid"><article><h2>Estimated cost by threshold</h2><small><strong>&#9679; Test</strong> &nbsp; <span style="color:#6557b3">&#9679; Validation</span> &nbsp; | &nbsp; Dashed line = current threshold</small><div id="chart"></div><p>Each review costs 5 units. A missed fraud costs its full amount. This simulation assumes reviews prevent all flagged fraud losses.</p></article>
+<article><h2>Test set comparison</h2><div id="comparison"></div><div class="note" id="message"></div></article></div>
+<article><h2>Model notes</h2>ULB credit card dataset &middot; 284,807 rows before deduplication. Stratified random split with seed 42. The model trained on 64% of the cleaned data. The 0.98 threshold minimized estimated cost across 99 validation settings (16%). The remaining 20% was used for testing. Exploring test results is for illustration only. Future decisions need fresh data.</article></section>
+<section hidden><h1>Inspect a transaction</h1><p>Replay selected test examples and see which features pushed the model score up or down. This sample deliberately includes errors.</p>
+<div class="grid"><article><label for="pick">Example </label><select id="pick"></select> <button id="next">Next case</button><div id="caseInfo"></div><label for="amt">Simulate a different amount</label><br><input id="amt" type="number" min="0" step="0.01" style="padding:8px;width:145px"> <button id="original">Restore</button><div id="verdict"></div></article>
+<article><h2>Top SHAP contributions</h2><p>Orange increases the score. Teal decreases it. Values are in log-odds.</p><div id="why"></div><small>V1 to V28 are anonymized components. These contributions cannot establish a real-world cause.</small></article></div></section>
+<section hidden><h1>Score a CSV file</h1><article><p>Use the 30 original numeric features in the order shown in the sample. Optional final Class column. Up to 5,000 rows and 5 MB. Files stay in this browser.</p><a id="sample" download="example.csv">Download sample CSV</a><br><br><input type="file" accept=".csv" id="upload"><button id="run">Score batch</button><p id="status" role="status"></p><a hidden download="scores.csv" id="exporter">Download scored CSV</a><div id="preview"></div></article></section>
+<footer>FraudShield AI &nbsp; / &nbsp; Portfolio simulation only &nbsp; / &nbsp; Risk scores are uncalibrated. No live payments are processed.</footer></main>
+<script>
+const data=/*DATA*/;
+/*SCORE*/
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2}),tbl=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>';
+const base=data.stats[49], current=()=>data.stats[+$('cut').value-1];
+function draw(){
+ const a=current(),diff=a.cost-base.cost;
+ $('value').textContent=a.t.toFixed(2);
+ $('cards').innerHTML=[['Estimated cost',fmt(a.cost)],['Fraud detected',a.tp+' / 95'],['False alarms',a.fp],['Missed fraud',a.fn]].map(([k,v])=>'<article><small>'+k+'</small><b>'+v+'</b></article>').join('');
+ $('comparison').innerHTML=tbl([['Metric','Default','Selected'],['Threshold','0.50',a.t.toFixed(2)],['Alerts',base.tp+base.fp,a.tp+a.fp],['Missed amount',fmt(base.loss),fmt(a.loss)],['Review cost',835,5*(a.tp+a.fp)],['Total cost',fmt(base.cost),fmt(a.cost)]]);
+ $('message').textContent=diff?fmt(Math.abs(diff))+' units '+(diff>0?'more':'less')+' than default. '+(a.t===data.cut?'The validation winner cost more on the test set.':''):'Same cost as default.';
+ const sets=[data.stats.map(r=>r.cost),data.curve.map(r=>r[1])],mx=Math.ceil(Math.max(...sets.flat())/1000)*1000,x=i=>60+i*4.6,y=v=>198-170*v/mx;
+ $('chart').innerHTML='<svg viewBox="0 0 535 235" role="img" aria-label="Cost for 99 thresholds">'+[0,.5,1].map(f=>'<path stroke="#d6e2ea" d="M60 '+y(mx*f)+'H520"/><text x="0" y="'+(y(mx*f)+5)+'">'+fmt(mx*f)+'</text>').join('')+sets.map((s,j)=>'<polyline fill="none" stroke="'+['#007469','#6557b3'][j]+'" stroke-width="3" points="'+s.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/>').join('')+'<path stroke="#22374b" stroke-dasharray="5 4" d="M'+x(+$('cut').value-1)+' 15V198"/><text x="55" y="225">0.01</text><text x="270" y="225">0.50</text><text x="485" y="225">0.99</text></svg>';
+ $('exporter').hidden=true;$('preview').innerHTML='';$('status').textContent='Active threshold '+a.t.toFixed(2);inspect()
+}
+</script>
+<script>
+// Each leaf is a product of branch probabilities. Integrate marginal effects
+// over coalition sizes for exact path-dependent Shapley contributions.
+function explain(x){
+ const phi=x.map(()=>0);let bias=0;
+ for(const [L,R,F,V,W] of data.trees){
+  function walk(i,path){
+   if(L[i]<0){
+    const pairs=Object.entries(path);
+    bias+=V[i]*pairs.reduce((z,[k,[a]])=>z*a,1);
+    for(const [k,[a,b]] of pairs){
+     let p=[1];
+     for(const [j,[c,d]] of pairs)if(k!==j){
+      const q=Array(p.length+1).fill(0);
+      p.forEach((v,h)=>{q[h]+=v*c;q[h+1]+=v*(d-c)});p=q
+     }
+     phi[k]+=V[i]*(b-a)*p.reduce((s,v,h)=>s+v/(h+1),0)
+    }
+    return
+   }
+   const k=F[i], [a,b]=path[k]||[1,1],hit=Math.fround(x[k])<V[i]?L[i]:R[i];
+   for(const j of [L[i],R[i]])walk(j,{...path,[k]:[a*W[j]/(W[L[i]]+W[R[i]]),b*Number(j===hit)]})
+  }
+  walk(0,{})
+ }
+ return {phi,bias}
+}
+function loadCase(){const r=data.examples[+$('pick').value];$('amt').value=r.x[29];inspect()}
+function inspect(){
+ const r=data.examples[+$('pick').value], x=r.x.slice(),a=$('amt').valueAsNumber;
+ if(!Number.isFinite(a)||a<0||a>1e9){$('verdict').textContent='Enter a valid nonnegative amount.';$('why').innerHTML='';return}
+ x[29]=a;const s=score(x),alert=s>=Math.fround(current().t);
+ $('caseInfo').innerHTML='<h2>Original amount &middot; '+fmt(r.x[29])+'</h2><p>Recorded label for original row: '+(r.y?'Fraud':'Normal')+'</p>';
+ $('verdict').innerHTML='<h1>'+ (100*s).toFixed(3)+'/100</h1><b>'+(alert?'Flag for review':'Below review threshold')+'</b><p>Threshold '+current().t.toFixed(2)+(a!==r.x[29]?' &middot; Simulated amount':'')+'</p>';
+ const {phi}=explain(x),m=Math.max(...phi.map(Math.abs),1e-8);
+ $('why').innerHTML=phi.map((v,i)=>[v,i]).sort((a,b)=>Math.abs(b[0])-Math.abs(a[0])).slice(0,6).map(([v,i])=>'<div class="line">'+data.names[i]+'<b>'+(v>0?'+':'')+v.toFixed(3)+'</b></div><div class="bar"><div style="background:'+(v>0?'#cb6026':'#007469')+';width:'+100*Math.abs(v)/m+'%"></div></div>').join('')
+}
+function batch(text){
+ const lines=text.trim().split(/\r?\n/),parts=l=>l.split(',').map(s=>s.trim().replace(/^"(.*)"$/,'$1')),head=parts(lines.shift());
+ if(head.at(-1)==='Class')head.pop();
+ if(head.join()!==data.names.join()||!lines.length||lines.length>5000)throw Error('Check the sample header and row count.');
+ return lines.map((l,i)=>{
+ const v=parts(l);if(v.length===31&&['0','1','0.0','1.0'].includes(v[30]))v.pop();
+ if(v.length!==30||v.some(z=>!z||!Number.isFinite(Math.fround(+z)))||+v[29]<0)throw Error('Invalid data on line '+(i+2));
+ const p=score(v.map(Number));return [i+1,+v[29],p.toFixed(8),p>=Math.fround(current().t)?'Review':'Below threshold']
+ })
+}
+function link(id,text){const el=$(id);if(el.href)URL.revokeObjectURL(el.href);el.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}))}
+link('sample',[data.names,...data.examples.map(r=>r.x)].join('\n'));
+$('run').onclick=async()=>{
+ $('exporter').hidden=true;$('preview').innerHTML='';
+ try{
+ const f=$('upload').files[0];if(!f||f.size>5000000)throw Error('Choose a CSV up to 5 MB.');
+ const r=batch(await f.text()),header=['Row','Amount','Score','Decision'];
+ $('status').textContent=r.filter(x=>x[3]==='Review').length+' of '+r.length+' flagged at '+current().t.toFixed(2)+'. Preview of first 10 rows:';
+ $('preview').innerHTML=tbl([header,...r.slice(0,10)]);
+ link('exporter',[header,...r].join('\n'));$('exporter').hidden=false
+ }catch(e){$('status').textContent=e.message}
+};
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j);document.querySelector('nav .active').classList.remove('active');b.classList.add('active')});
+$('pick').innerHTML=data.examples.map((r,i)=>'<option value="'+i+'">Case '+(i+1)+'</option>').join('');
+$('pick').onchange=$('original').onclick=loadCase;
+$('next').onclick=()=>{$('pick').value=(+$('pick').value+1)%data.examples.length;loadCase()};
+$('amt').oninput=inspect;$('cut').oninput=draw;
+$('reset').onclick=()=>{$('cut').value=50;draw()};$('chosen').onclick=()=>{$('cut').value=Math.round(100*data.cut);draw()};
+loadCase();draw()
+</script></html>
